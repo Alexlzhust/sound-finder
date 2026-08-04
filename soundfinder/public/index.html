@@ -161,7 +161,7 @@
     <div class="legend">
       <span><b>❤️ 喜欢</b> 加入口味种子，影响下轮推荐</span>
       <span><b>😐 无感</b> 不再重复推</span>
-      <span><b>⏭ 跳过</b> 不喜欢，降权类似曲目</span>
+      <span><b>⏭ 跳过</b> 不喜欢，后续不再推荐</span>
     </div>
     <div class="cards" id="cards"></div>
     <div class="dock">
@@ -190,6 +190,7 @@
 
 <audio id="player" preload="none"></audio>
 
+<script src="/ui-state.js"></script>
 <script>
 const $ = (id) => document.getElementById(id);
 const player = $('player');
@@ -199,6 +200,8 @@ const state = {
   seeds: [],            // 用户选的种子 [{id,name,artist,artistId,genre,artwork,preview}]
   liked: [],            // 全程 ❤️
   seen: new Set(),      // 已出现过的 "name|artist"
+  blocked: new Set(),   // 明确选择无感或跳过的 "name|artist"
+  feedback: new Map(),  // 当前会话每首候选的单一反馈状态
   round: 0,
   roundLiked: 0,
   engine: 'fallback',
@@ -227,23 +230,29 @@ async function api(path, opts) {
 /* ---------- 播放 ---------- */
 function togglePlay(id, url, btn) {
   if (playingId === id && !player.paused) { player.pause(); return; }
-  stopProgress();
-  document.querySelectorAll('.playbtn').forEach((b) => (b.textContent = '▶'));
-  document.querySelectorAll('.prog').forEach((p) => (p.style.width = '0'));
+  resetPlaybackUI();
   if (playingId !== id) { player.src = url; playingId = id; }
   player.play().then(() => {
     btn.textContent = '⏸';
     const bar = btn.parentElement.querySelector('.prog');
-    progressTimer = setInterval(() => {
-      if (player.duration) bar.style.width = (player.currentTime / player.duration * 100) + '%';
-    }, 200);
-  }).catch(() => toast('试听加载失败'));
+    if (bar) {
+      progressTimer = setInterval(() => {
+        if (player.duration) SoundFinderUI.setProgress(bar, player.currentTime / player.duration);
+      }, 200);
+    }
+  }).catch(() => {
+    resetPlaybackUI();
+    toast('试听加载失败');
+  });
 }
-player.addEventListener('pause', () => {
+function resetPlaybackUI(clearPlayingId = false) {
   stopProgress();
   document.querySelectorAll('.playbtn').forEach((b) => (b.textContent = '▶'));
-});
-player.addEventListener('ended', () => { playingId = null; });
+  document.querySelectorAll('.prog').forEach((p) => SoundFinderUI.setProgress(p, 0));
+  if (clearPlayingId) playingId = null;
+}
+player.addEventListener('pause', () => resetPlaybackUI());
+player.addEventListener('ended', () => resetPlaybackUI(true));
 function stopProgress() { if (progressTimer) { clearInterval(progressTimer); progressTimer = null; } }
 
 /* ---------- 第 0 步：搜索种子 ---------- */
@@ -309,7 +318,7 @@ async function nextRound() {
     const { engine, results } = await api('/api/recommend', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ seeds, exclude: [...state.seen] }),
+      body: JSON.stringify({ seeds, exclude: [...state.seen], blocked: [...state.blocked] }),
     });
     state.engine = engine;
     if (!results.length) {
@@ -341,42 +350,40 @@ function renderCards(list) {
         <div class="fb">
           <button class="like" title="加入口味种子，影响下轮推荐">❤️ 喜欢</button>
           <button class="meh" title="无感，不再重复推荐">😐 无感</button>
-          <button class="skip" title="不喜欢，降权类似曲目">⏭ 跳过</button>
+          <button class="skip" title="不喜欢，后续不再推荐">⏭ 跳过</button>
         </div>
       </div>`;
     card.querySelector('.playbtn').onclick = (e) => togglePlay(key(t), t.preview, e.currentTarget);
-    const [bLike, bMeh, bSkip] = card.querySelectorAll('.fb button');
-    bLike.onclick = () => {
-      if (bLike.classList.contains('sel')) { // 取消喜欢
-        bLike.classList.remove('sel'); card.classList.remove('liked');
-        state.liked = state.liked.filter((x) => key(x) !== key(t));
-        state.roundLiked--;
-      } else {
-        bLike.classList.add('sel'); bSkip.classList.remove('sel'); bMeh.classList.remove('sel');
-        card.classList.add('liked'); card.classList.remove('skipped');
-        state.liked.push(t); state.roundLiked++;
-      }
-      updateNext();
-    };
-    bSkip.onclick = () => {
-      bSkip.classList.add('sel'); bLike.classList.remove('sel'); bMeh.classList.remove('sel');
-      card.classList.add('skipped'); card.classList.remove('liked');
-      if (state.liked.some((x) => key(x) === key(t))) {
-        state.liked = state.liked.filter((x) => key(x) !== key(t));
-        state.roundLiked--;
-      }
-      player.pause();
-      updateNext();
-    };
-    bMeh.onclick = () => {
-      bMeh.classList.toggle('sel');
-      if (bMeh.classList.contains('sel')) { bSkip.classList.remove('sel'); card.classList.remove('skipped'); }
-    };
+    card.querySelector('.like').onclick = () => applyFeedback(card, t, 'liked');
+    card.querySelector('.meh').onclick = () => applyFeedback(card, t, 'neutral');
+    card.querySelector('.skip').onclick = () => applyFeedback(card, t, 'skipped');
     $('cards').appendChild(card);
   }
   // 自动播第一首
   const first = $('cards').querySelector('.playbtn');
   if (first && list[0]) togglePlay(key(list[0]), list[0].preview, first);
+}
+
+function applyFeedback(card, track, action) {
+  const id = key(track);
+  const previous = state.feedback.get(id) || null;
+  const next = SoundFinderUI.nextFeedback(previous, action);
+  const effects = SoundFinderUI.feedbackEffects(previous, next);
+  state.feedback.set(id, next);
+  state.roundLiked += effects.likedDelta;
+  state.liked = state.liked.filter((item) => key(item) !== id);
+  if (next === 'liked') state.liked.push(track);
+  if (effects.blocked) state.blocked.add(id);
+  else state.blocked.delete(id);
+
+  card.dataset.feedback = next || '';
+  card.classList.toggle('liked', next === 'liked');
+  card.classList.toggle('skipped', next === 'skipped');
+  card.querySelector('.like').classList.toggle('sel', next === 'liked');
+  card.querySelector('.meh').classList.toggle('sel', next === 'neutral');
+  card.querySelector('.skip').classList.toggle('sel', next === 'skipped');
+  if (next === 'skipped') player.pause();
+  updateNext();
 }
 
 function updateNext() {
@@ -466,7 +473,12 @@ async function showResult() {
     const { results } = await api('/api/recommend', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ seeds: liked.slice(-4), exclude: [...state.seen], limit: 3 }),
+      body: JSON.stringify({
+        seeds: liked.slice(-4),
+        exclude: [...state.seen],
+        blocked: [...state.blocked],
+        limit: 3,
+      }),
     });
     finalList.innerHTML = '';
     if (!results.length) {
@@ -489,7 +501,9 @@ $('btn-start').onclick = () => { state.round = 0; nextRound(); };
 $('btn-next').onclick = () => { player.pause(); state.round >= 3 ? showResult() : nextRound(); };
 $('btn-finish').onclick = showResult;
 $('btn-again').onclick = () => {
-  state.seeds = []; state.liked = []; state.seen = new Set(); state.round = 0;
+  player.pause(); resetPlaybackUI(true);
+  state.seeds = []; state.liked = []; state.seen = new Set(); state.blocked = new Set();
+  state.feedback = new Map(); state.round = 0; state.roundLiked = 0;
   renderChips(); $('hits').innerHTML = ''; $('q').value = '';
   show('seed');
 };
