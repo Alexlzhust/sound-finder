@@ -1,3 +1,4 @@
 .worktrees/
 soundfinder/config.local.json
+soundfinder/.vercel/
 dist/

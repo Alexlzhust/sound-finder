@@ -26,6 +26,13 @@ npm run check
 没有环境变量或本地 Key 时也能运行——自动降级为 iTunes 同艺人/同流派推荐（质量较差但流程完整）。
 可选环境变量：`ITUNES_COUNTRY`（默认 CN）。
 
+## Vercel 部署
+
+- Vercel 项目根目录是本文件所在的 `soundfinder/`。
+- `public/` 由 Vercel 静态托管，`/api/*` 由 `api/[...path].js` 处理。
+- Preview 与 Production 都需要设置 `LASTFM_API_KEY` 环境变量。
+- `.vercelignore` 会排除 `config.local.json`，本地 Key 文件不会上传到 Vercel。
+
 ## 架构（原生 Node.js，零运行依赖）
 
 ```
