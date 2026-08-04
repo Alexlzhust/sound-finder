@@ -1,6 +1,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { createServer } = require('../server');
+const http = require('node:http');
+const { createHandler, createServer } = require('../server');
 
 async function withServer(options, operation) {
   const server = createServer(options);
@@ -58,4 +59,16 @@ test('rate limited requests return 429 and Retry-After', async () => {
     assert.equal(response.status, 429);
     assert.equal(response.headers.has('retry-after'), true);
   });
+});
+
+test('serverless handler serves the health API without a listen side effect', async () => {
+  const server = http.createServer(createHandler({ lastfmKey: 'configured' }));
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    const response = await fetch(`http://127.0.0.1:${server.address().port}/api/health`);
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { ok: true, engine: 'lastfm' });
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
 });

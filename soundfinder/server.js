@@ -489,9 +489,13 @@ async function handleRequest(runtime, req, res) {
   }
 }
 
-function createServer(options = {}) {
+function createHandler(options = {}) {
   const runtime = createRuntime(options);
-  return http.createServer((req, res) => handleRequest(runtime, req, res));
+  return (req, res) => handleRequest(runtime, req, res);
+}
+
+function createServer(options = {}) {
+  return http.createServer(createHandler(options));
 }
 
 if (require.main === module) {
@@ -501,4 +505,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { createServer };
+module.exports = { createHandler, createServer };
