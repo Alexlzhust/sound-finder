@@ -166,6 +166,8 @@ POST 请求体会无限累积到字符串后再解析；接口没有速率限制
   ![手机端最终结果](screenshots/release-lastfm-mobile-result.png)
 - `config.local.json` 已被 Git 忽略；Git 追踪文件与浏览器请求记录中均未出现 Last.fm API Key。
 - 浏览器自动请求的 `/favicon.ico` 返回 404；不影响核心功能，作为低风险发布备注保留。
+- 发布包 `dist/soundfinder-0.2.0-lastfm.zip` 只含运行文件和本地配置；从独立解压目录、无环境变量启动后，健康检查为 Last.fm，搜索返回 12 条、推荐返回 4 条，根页面与 `ui-state.js` 均返回 200。
+- 发布包 SHA-256：`01ce66e158d980e235174e830c5b7f2f36365d02013b2456ee58d847d7d93a95`。
 
 ## 后续建议
 
