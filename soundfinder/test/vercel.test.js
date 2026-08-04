@@ -18,4 +18,5 @@ test('Vercel function duration covers the recommendation deadline', () => {
 test('Vercel upload excludes the local credential file', () => {
   const ignored = fs.readFileSync(path.join(projectRoot, '.vercelignore'), 'utf8');
   assert.match(ignored, /^config\.local\.json$/m);
+  assert.match(ignored, /^\.env\*$/m);
 });

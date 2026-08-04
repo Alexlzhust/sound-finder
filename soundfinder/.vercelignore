@@ -1,4 +1,5 @@
 config.local.json
+.env*
 test
 document
 *.md
