@@ -10,6 +10,13 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const {
+  baseTrackName,
+  isTrackMatch,
+  normalize,
+  selectCandidates,
+  trackKey,
+} = require('./lib/recommendation');
 
 const PORT = Number(process.env.PORT || 8321);
 const LASTFM_KEY = process.env.LASTFM_API_KEY || '';
@@ -49,7 +56,7 @@ function mapTrack(t) {
   };
 }
 
-const key = (name, artist) => `${(name || '').toLowerCase().trim()}|${(artist || '').toLowerCase().trim()}`;
+const key = (name, artist) => trackKey({ name, artist });
 
 // ---------- iTunes ----------
 
@@ -62,8 +69,8 @@ async function itunesSearch(term, limit = 10) {
 }
 
 const VARIANT_RE = /live|karaoke|演唱会|现场|remix|翻唱|cover/i;
-const norm = (s) => (s || '').toLowerCase().replace(/[\s,，、.·'']/g, '');
-const baseName = (s) => norm(s).replace(/[（(].*$/, ''); // 去掉括号后缀（Live/featuring 等）
+const norm = normalize;
+const baseName = baseTrackName;
 
 // 把一条 "艺人 - 歌名" 候选解析成 iTunes 上可试听的具体曲目；失败返回 null
 // 优先正式录音室版，过滤 Live/Karaoke/Remix 变体
@@ -77,10 +84,7 @@ async function resolveToItunes(artist, trackName) {
       continue;
     }
     if (!hits.length) continue;
-    const a = norm(artist), n = baseName(trackName);
-    const match = (h) =>
-      norm(h.artist).includes(a) || a.includes(norm(h.artist)) ||
-      baseName(h.name) === n || baseName(h.name).includes(n) || n.includes(baseName(h.name));
+    const match = (h) => isTrackMatch(h, artist, trackName);
     const studio = hits.filter((h) => match(h) && !VARIANT_RE.test(h.name) && !VARIANT_RE.test(h.album));
     if (studio.length) return studio[0];
     const any = hits.find(match);
@@ -182,7 +186,7 @@ async function fallbackSimilar(seed) {
 // 输入 seeds: [{name, artist, artistId, genre}]，exclude: ["name|artist", ...]，limit: 1~8（默认 8）
 // 输出去重、附推荐理由、按种子交错（多样性重排）的候选
 
-async function recommend(seeds, exclude, limit = 8) {
+async function recommend(seeds, exclude, blocked, limit = 8) {
   limit = Math.max(1, Math.min(8, Number(limit) || 8));
   const seen = new Set(exclude || []);
   for (const s of seeds) seen.add(key(s.name, s.artist));
@@ -246,44 +250,16 @@ async function recommend(seeds, exclude, limit = 8) {
     );
   }
 
-  // 多样性重排：按来源种子分组，轮转交错选取——
-  // 避免单一新种子（如刚喜欢的一首中文歌）挤占全部名额，保留各口味分支的代表
-  const seedKeys = new Set(seeds.map((s) => key(s.name, s.artist)));
-  const used = new Set();
-  function interleave(cands, cap) {
-    const bySrc = new Map();
-    for (const t of cands) {
-      const k = key(t.name, t.artist);
-      if (used.has(k)) continue;
-      if (!bySrc.has(t.src || '')) bySrc.set(t.src || '', []);
-      bySrc.get(t.src || '').push(t);
-    }
-    const queues = [...bySrc.values()].map((q) => q.sort((a, b) => (b.match || 0) - (a.match || 0)));
-    const out = [];
-    while (out.length < cap) {
-      let progressed = false;
-      for (const q of queues) {
-        while (q.length && used.has(key(q[0].name, q[0].artist))) q.shift();
-        if (!q.length) continue;
-        const t = q.shift();
-        used.add(key(t.name, t.artist));
-        out.push(t);
-        progressed = true;
-        if (out.length >= cap) break;
-      }
-      if (!progressed) break;
-    }
-    return out;
-  }
-
-  // 第一遍：严格排除已出现过的
-  const fresh = pool.filter((t) => !seen.has(key(t.name, t.artist)));
-  const uniq = interleave(fresh, limit);
-  // 饥饿回填：新鲜候选不足时，允许复活已展示过的（仍排除种子本身）
-  if (uniq.length < Math.min(4, limit)) {
-    uniq.push(...interleave(pool.filter((t) => !seedKeys.has(key(t.name, t.artist))), limit - uniq.length));
-  }
-  return uniq;
+  // 多样性重排保持输入种子顺序；饥饿回填只复活未表态歌曲，明确负反馈是硬排除。
+  const seedKeys = seeds.map((s) => key(s.name, s.artist));
+  return selectCandidates({
+    pool,
+    seedKeys,
+    seen,
+    blocked: new Set(blocked || []),
+    limit,
+    minimumFresh: 4,
+  });
 }
 
 // ---------- HTTP 服务 ----------
@@ -309,9 +285,9 @@ const server = http.createServer(async (req, res) => {
     if (u.pathname === '/api/recommend' && req.method === 'POST') {
       let body = '';
       for await (const chunk of req) body += chunk;
-      const { seeds = [], exclude = [], limit } = JSON.parse(body || '{}');
+      const { seeds = [], exclude = [], blocked = [], limit } = JSON.parse(body || '{}');
       if (!seeds.length) return sendJSON(res, 400, { error: 'missing seeds' });
-      const results = await recommend(seeds, exclude, limit);
+      const results = await recommend(seeds, exclude, blocked, limit);
       return sendJSON(res, 200, { engine: LASTFM_KEY ? 'lastfm' : 'fallback', results });
     }
 
