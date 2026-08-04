@@ -15,16 +15,23 @@
 # Node >= 18，无第三方依赖，不需要 npm install
 LASTFM_API_KEY=<key> PORT=8321 node server.js
 # 浏览器打开 http://localhost:8321
+
+# 回归测试与语法检查
+npm test
+npm run check
 ```
 
 不设 `LASTFM_API_KEY` 也能跑——自动降级为 iTunes 同艺人/同流派推荐（质量较差但流程完整）。
 可选环境变量：`ITUNES_COUNTRY`（默认 CN）。
 
-## 架构（两个文件， intentionally 简单）
+## 架构（原生 Node.js，零运行依赖）
 
 ```
 server.js          后端代理层（Node 原生 http，零依赖）
+lib/               推荐纯逻辑与有界运行时工具
 public/index.html  前端单页（原生 JS，无构建步骤）
+public/ui-state.js 可测试的反馈状态与播放辅助逻辑
+test/              Node.js 内置测试，无第三方测试框架
 ```
 
 **数据流：**
@@ -32,7 +39,7 @@ public/index.html  前端单页（原生 JS，无构建步骤）
 ```
 浏览器 → /api/search?q=          → iTunes Search API（搜索 + 30s 试听 + 封面）
 浏览器 → POST /api/recommend     → Last.fm track.getSimilar（相似曲召回，主）
-         {seeds, exclude, limit} → Last.fm artist.getSimilar（相似艺人代表作，辅）
+         {seeds, exclude, blocked, limit} → Last.fm artist.getSimilar（相似艺人代表作，辅）
                                  → 每条候选回 iTunes 解析出可试听曲目
                                  → 去重 → 多样性重排（按种子轮转交错）→ 返回 ≤limit 首
 浏览器 → POST /api/profile       → Last.fm track.getTopTags 聚合 → 细粒度风格标签（带中文映射）
@@ -51,8 +58,8 @@ public/index.html  前端单页（原生 JS，无构建步骤）
 |------|------|------|
 | 相似曲召回 | `lastfmSimilar()` | track.getSimilar，主候选源，带 match 分数 |
 | 相似艺人召回 | `lastfmSimilarArtists()` | artist.getSimilar → 取相似艺人代表作，补充新鲜候选（中文歌 track 级相似稀疏时尤其重要） |
-| iTunes 解析 | `resolveToItunes()` | 候选回 iTunes 换试听链接；优先录音室版，过滤 Live/Karaoke/Remix；带匹配校验防串歌 |
-| 多样性重排 | `recommend()` 内 `interleave()` | 候选按来源种子分组轮转交错，防止单一新种子垄断全部名额（修复过"选了一首中文歌后全变中文歌"的收敛坍塌问题） |
+| iTunes 解析 | `resolveToItunes()` | 候选回 iTunes 换试听链接；艺人和歌名必须同时匹配，优先录音室版，过滤 Live/Karaoke/Remix |
+| 多样性重排 | `lib/recommendation.js` | 候选按输入种子顺序轮转交错；多种子重复召回会合并，结果不依赖网络返回顺序 |
 | 饥饿回填 | `recommend()` 末尾 | 新鲜候选不足时允许复活"展示过但未表态"的歌，保证每轮不空 |
 | 降级兜底 | `fallbackSimilar()` | Last.fm 整体失败时降级 iTunes 同艺人/同流派推荐 |
 | 细粒度画像 | `/api/profile` + `trackTags()` | track.getTopTags 聚合，中文映射（TAG_ZH），过滤年份/艺人名/同义噪音标签 |
@@ -72,7 +79,7 @@ public/index.html  前端单页（原生 JS，无构建步骤）
 **M2 推荐质量**
 - [ ] 提升繁体候选的 iTunes 解析率（可加 OpenCC 繁简转换）
 - [ ] 艺人名归一映射（Abel Tesfaye → The Weeknd 这类）
-- [ ] ⏭ 跳过的负反馈目前只在前端降权展示，未回传引擎参与后续召回
+- [x] 😐 无感与 ⏭ 跳过会通过 `blocked` 回传，后续召回和饥饿回填均硬排除该曲目
 - [ ] 连续两轮 ❤️ 率 ≥50% 时提示提前收敛
 
 **M3 体验**
@@ -91,6 +98,8 @@ public/index.html  前端单页（原生 JS，无构建步骤）
 | 端点 | 说明 |
 |------|------|
 | `GET /api/search?q=关键词` | iTunes 曲目数组（含 preview/artwork） |
-| `POST /api/recommend` body: `{seeds:[{name,artist,artistId,genre}], exclude:["歌名\|艺人"], limit:1~8}` | `{engine, results:[含 reason/match]}` |
+| `POST /api/recommend` body: `{seeds:[{name,artist,artistId,genre}], exclude:["歌名\|艺人"], blocked:["歌名\|艺人"], limit:1~8}` | `exclude` 表示展示过，`blocked` 表示明确负反馈且永不回填；返回 `{engine, results}` |
 | `POST /api/profile` body: `{tracks:[{name,artist}]}` | `{tags:[{tag,label,score}]}` 细粒度风格标签 |
 | `GET /api/health` | `{ok, engine: "lastfm"\|"fallback"}` |
+
+请求体上限为 64 KiB。搜索默认每 IP 每分钟 60 次，推荐与画像合计每分钟 20 次；超限返回 `429` 和 `Retry-After`。第三方请求共享最多 8 个并发槽，搜索、标签和解析缓存都有 TTL 与容量上限。

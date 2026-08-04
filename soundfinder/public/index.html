@@ -195,6 +195,7 @@
 const $ = (id) => document.getElementById(id);
 const player = $('player');
 let playingId = null, progressTimer = null;
+let searchController = null;
 
 const state = {
   seeds: [],            // 用户选的种子 [{id,name,artist,artistId,genre,artwork,preview}]
@@ -220,11 +221,31 @@ function show(name) {
   window.scrollTo(0, 0);
 }
 
-async function api(path, opts) {
-  const r = await fetch(path, opts);
-  const j = await r.json();
-  if (!r.ok) throw new Error(j.error || '请求失败');
-  return j;
+async function api(path, opts = {}, timeoutMs = 10000) {
+  const controller = new AbortController();
+  const callerSignal = opts.signal;
+  const abortFromCaller = () => controller.abort();
+  callerSignal?.addEventListener('abort', abortFromCaller, { once: true });
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const r = await fetch(path, { ...opts, signal: controller.signal });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || '请求失败');
+    return j;
+  } catch (error) {
+    if (error.name === 'AbortError') {
+      if (callerSignal?.aborted) {
+        const cancelled = new Error('请求已取消');
+        cancelled.cancelled = true;
+        throw cancelled;
+      }
+      throw new Error('请求超时，请重试');
+    }
+    throw error;
+  } finally {
+    clearTimeout(timer);
+    callerSignal?.removeEventListener('abort', abortFromCaller);
+  }
 }
 
 /* ---------- 播放 ---------- */
@@ -259,9 +280,17 @@ function stopProgress() { if (progressTimer) { clearInterval(progressTimer); pro
 async function doSearch() {
   const q = $('q').value.trim();
   if (!q) return;
+  searchController?.abort();
+  const controller = new AbortController();
+  searchController = controller;
   $('hits').innerHTML = '<div class="spin">搜索中…</div>';
   try {
-    const { results } = await api('/api/search?q=' + encodeURIComponent(q));
+    const { results } = await api(
+      '/api/search?q=' + encodeURIComponent(q),
+      { signal: controller.signal },
+      10000
+    );
+    if (searchController !== controller) return;
     $('hits').innerHTML = results.length ? '' : '<div class="empty">没找到可试听的曲目，换个关键词试试</div>';
     for (const t of results) {
       const div = document.createElement('div');
@@ -272,7 +301,13 @@ async function doSearch() {
       div.onclick = () => addSeed(t);
       $('hits').appendChild(div);
     }
-  } catch (e) { $('hits').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+  } catch (e) {
+    if (!e.cancelled && searchController === controller) {
+      $('hits').innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+    }
+  } finally {
+    if (searchController === controller) searchController = null;
+  }
 }
 
 function addSeed(t) {
@@ -300,9 +335,9 @@ function renderChips() {
 
 /* ---------- 推荐轮 ---------- */
 async function nextRound() {
-  state.round++;
+  const targetRound = state.round + 1;
   state.roundLiked = 0;
-  $('round-no').textContent = state.round;
+  $('round-no').textContent = targetRound;
   $('btn-next').disabled = true;
   $('btn-next').textContent = '下一轮';
   show('round');
@@ -315,19 +350,28 @@ async function nextRound() {
   state.liked.slice(-3).forEach(pushSeed);
   const seeds = seedPool.slice(0, 6);
   try {
-    const { engine, results } = await api('/api/recommend', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ seeds, exclude: [...state.seen], blocked: [...state.blocked] }),
-    });
+    const { engine, results } = await api(
+      '/api/recommend',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ seeds, exclude: [...state.seen], blocked: [...state.blocked] }),
+      },
+      25000
+    );
     state.engine = engine;
+    state.round = targetRound;
     if (!results.length) {
       $('cards').innerHTML = '<div class="empty" style="grid-column:1/-1">没有更多候选了，去看看结果吧</div>';
       return;
     }
     renderCards(results);
   } catch (e) {
-    $('cards').innerHTML = `<div class="empty" style="grid-column:1/-1">${esc(e.message)}</div>`;
+    $('cards').innerHTML = `<div class="empty" style="grid-column:1/-1">
+      <div>${esc(e.message)}</div>
+      <button class="btn ghost retry-round" style="margin-top:14px">重试本轮</button>
+    </div>`;
+    $('cards').querySelector('.retry-round').onclick = nextRound;
   }
 }
 
@@ -470,16 +514,20 @@ async function showResult() {
   $('final-title').style.display = '';
   finalList.innerHTML = '<div class="spin">正在根据你的口味生成最终推荐…</div>';
   try {
-    const { results } = await api('/api/recommend', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        seeds: liked.slice(-4),
-        exclude: [...state.seen],
-        blocked: [...state.blocked],
-        limit: 3,
-      }),
-    });
+    const { results } = await api(
+      '/api/recommend',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          seeds: liked.slice(-4),
+          exclude: [...state.seen],
+          blocked: [...state.blocked],
+          limit: 3,
+        }),
+      },
+      25000
+    );
     finalList.innerHTML = '';
     if (!results.length) {
       finalList.innerHTML = '<div class="empty" style="padding:20px">没有更多新候选了，你喜欢的这些就是最终答案</div>';
