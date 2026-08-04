@@ -36,4 +36,13 @@ function resolveLastfmKey({ explicit, environment, local }) {
   return typeof local === 'string' ? local.trim() : '';
 }
 
-module.exports = { loadLocalConfig, resolveLastfmKey };
+function loadLastfmKey({ explicit, environment, filePath }) {
+  const localConfig = loadLocalConfig(filePath);
+  return resolveLastfmKey({
+    explicit,
+    environment,
+    local: localConfig.lastfmApiKey,
+  });
+}
+
+module.exports = { loadLastfmKey, loadLocalConfig, resolveLastfmKey };

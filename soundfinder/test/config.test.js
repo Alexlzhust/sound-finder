@@ -41,4 +41,9 @@ test('explicit key overrides environment and environment overrides local config'
   assert.equal(resolveLastfmKey({ explicit: '', environment: 'env', local: 'local' }), '');
 });
 
-void loadLastfmKey;
+test('file-backed key resolution uses local config and honors environment override', () => {
+  withTempFile('{"lastfmApiKey":"local-key"}', (file) => {
+    assert.equal(loadLastfmKey({ filePath: file, environment: '' }), 'local-key');
+    assert.equal(loadLastfmKey({ filePath: file, environment: 'env-key' }), 'env-key');
+  });
+});

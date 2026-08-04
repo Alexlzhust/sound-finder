@@ -4,12 +4,13 @@
 //
 // 环境变量：
 //   PORT             服务端口（默认 8321）
-//   LASTFM_API_KEY   Last.fm API Key；设置后推荐走 track.getSimilar，未设置走 iTunes 降级推荐
+//   LASTFM_API_KEY   Last.fm API Key；优先于 config.local.json
 //   ITUNES_COUNTRY   iTunes  storefront（默认 CN）
 
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const { loadLastfmKey } = require('./lib/config');
 const {
   baseTrackName,
   isTrackMatch,
@@ -26,7 +27,10 @@ const {
 } = require('./lib/runtime');
 
 const PORT = Number(process.env.PORT || 8321);
-const ENV_LASTFM_KEY = process.env.LASTFM_API_KEY || '';
+const ENV_LASTFM_KEY = loadLastfmKey({
+  environment: process.env.LASTFM_API_KEY,
+  filePath: path.join(__dirname, 'config.local.json'),
+});
 const ENV_COUNTRY = process.env.ITUNES_COUNTRY || 'CN';
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const BODY_LIMIT = 64 * 1024;

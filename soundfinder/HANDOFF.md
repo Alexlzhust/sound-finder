@@ -13,7 +13,7 @@
 
 ```bash
 # Node >= 18，无第三方依赖，不需要 npm install
-LASTFM_API_KEY=<key> PORT=8321 node server.js
+npm start
 # 浏览器打开 http://localhost:8321
 
 # 回归测试与语法检查
@@ -21,7 +21,9 @@ npm test
 npm run check
 ```
 
-不设 `LASTFM_API_KEY` 也能跑——自动降级为 iTunes 同艺人/同流派推荐（质量较差但流程完整）。
+项目会自动读取同目录下 Git 忽略的 `config.local.json`。Last.fm Key 的优先级为：`createServer()` 显式选项 > `LASTFM_API_KEY` 环境变量 > `config.local.json`。当前功能不使用 Last.fm `Shared Secret`。
+
+没有环境变量或本地 Key 时也能运行——自动降级为 iTunes 同艺人/同流派推荐（质量较差但流程完整）。
 可选环境变量：`ITUNES_COUNTRY`（默认 CN）。
 
 ## 架构（原生 Node.js，零运行依赖）

@@ -5,7 +5,7 @@
   "scripts": {
     "start": "node server.js",
     "test": "node --test test/*.test.js",
-    "check": "node --check server.js && node --check lib/recommendation.js && node --check lib/runtime.js && node --check public/ui-state.js"
+    "check": "node --check server.js && node --check lib/config.js && node --check lib/recommendation.js && node --check lib/runtime.js && node --check public/ui-state.js"
   },
   "engines": {
     "node": ">=18"
