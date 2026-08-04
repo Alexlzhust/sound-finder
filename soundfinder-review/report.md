@@ -7,6 +7,8 @@
 | 浏览器会话 | soundfinder-review |
 | Last.fm 实测地址 | http://127.0.0.1:8433 |
 | Last.fm 浏览器会话 | soundfinder-lastfm |
+| 自动配置实测地址 | http://127.0.0.1:8435 |
+| 发版浏览器会话 | soundfinder-release-desktop / soundfinder-release-mobile |
 | 范围 | 核心搜索、推荐反馈、结果页、桌面/移动端 |
 
 ## 汇总
@@ -150,6 +152,20 @@ POST 请求体会无限累积到字符串后再解析；接口没有速率限制
 - 浏览器只请求本站 API、iTunes 图片和试听资源；Last.fm API Key 未出现在浏览器请求、项目文件或 Git 记录中。
 - 390px 手机视口无横向溢出，6 张卡片均为 358px，每张卡最多一个反馈选中态。
 - 桌面端与移动端浏览器错误日志为空。
+
+## 自动配置与发版复验
+
+- 未设置 `LASTFM_API_KEY` 环境变量时，服务从 Git 忽略的 `config.local.json` 自动加载 Key，启动日志与 `/api/health` 均报告 `engine=lastfm`。
+- `npm test`：19 项测试通过，0 失败；`npm run check` 覆盖 `lib/config.js` 后通过。
+- 真实接口取得 12 条可试听搜索结果、8 条推荐（2 条曲目相似召回、6 条相似艺人召回）和 4 个口味标签。
+- 使用无效 Last.fm Key 触发真实 HTTP 403 后，接口自动降级并返回 4 条 iTunes 候选。
+- 桌面端完成两轮流程，验证播放暂停、喜欢/无感/跳过互斥切换、负反馈不回流、口味画像、最终推荐及结果页试听；浏览器错误与控制台消息为空。
+  ![桌面端最终结果](screenshots/release-lastfm-desktop-result.png)
+- 390px 手机端以中文歌曲为种子完成推荐和结果流程，7 张卡片宽度均为 358px，无横向溢出、按钮文字裁切或内容重叠。
+  ![手机端推荐](screenshots/release-lastfm-mobile-round1.png)
+  ![手机端最终结果](screenshots/release-lastfm-mobile-result.png)
+- `config.local.json` 已被 Git 忽略；Git 追踪文件与浏览器请求记录中均未出现 Last.fm API Key。
+- 浏览器自动请求的 `/favicon.ico` 返回 404；不影响核心功能，作为低风险发布备注保留。
 
 ## 后续建议
 
