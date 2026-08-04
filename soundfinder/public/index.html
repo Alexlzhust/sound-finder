@@ -1,0 +1,506 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>寻声 · 渐进式音乐推荐</title>
+<style>
+  :root {
+    --bg: #0d0d12; --card: #17171f; --card2: #1e1e29; --line: #2a2a38;
+    --txt: #f2f2f7; --sub: #9a9aad; --accent: #ff4d6d; --accent2: #7c5cff;
+    --good: #2dd4a7;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  body {
+    background: radial-gradient(1200px 600px at 80% -10%, #2a1b3d55, transparent),
+                radial-gradient(900px 500px at -10% 110%, #12333b44, transparent), var(--bg);
+    color: var(--txt); font-family: -apple-system, "PingFang SC", "Helvetica Neue", "Microsoft YaHei", sans-serif;
+    min-height: 100vh;
+  }
+  .wrap { max-width: 720px; margin: 0 auto; padding: 24px 16px 120px; }
+  header { text-align: center; padding: 20px 0 8px; }
+  header h1 { font-size: 26px; letter-spacing: 1px; }
+  header h1 em { font-style: normal; background: linear-gradient(90deg, var(--accent), var(--accent2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  header p { color: var(--sub); font-size: 13px; margin-top: 6px; }
+  .screen { display: none; animation: fade .35s ease; }
+  .screen.on { display: block; }
+  @keyframes fade { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+
+  /* 搜索 */
+  .searchbox { display: flex; gap: 8px; margin: 20px 0 12px; }
+  .searchbox input {
+    flex: 1; background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+    padding: 13px 16px; color: var(--txt); font-size: 15px; outline: none;
+  }
+  .searchbox input:focus { border-color: var(--accent2); }
+  .btn {
+    border: none; border-radius: 12px; padding: 12px 20px; font-size: 15px; cursor: pointer;
+    background: linear-gradient(90deg, var(--accent), var(--accent2)); color: #fff; font-weight: 600;
+  }
+  .btn:disabled { opacity: .35; cursor: not-allowed; }
+  .btn.ghost { background: var(--card2); color: var(--sub); font-weight: 400; }
+  .hits { display: flex; flex-direction: column; gap: 8px; }
+  .hit {
+    display: flex; align-items: center; gap: 12px; background: var(--card);
+    border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px 8px 8px; cursor: pointer;
+  }
+  .hit:hover { border-color: var(--accent2); }
+  .hit img { width: 48px; height: 48px; border-radius: 8px; object-fit: cover; background: #000; }
+  .hit .meta { flex: 1; min-width: 0; }
+  .hit .meta b { display: block; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hit .meta span { color: var(--sub); font-size: 12px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
+  .chip {
+    display: flex; align-items: center; gap: 6px; background: var(--card2); border: 1px solid var(--accent2);
+    border-radius: 999px; padding: 6px 12px; font-size: 13px;
+  }
+  .chip button { background: none; border: none; color: var(--sub); cursor: pointer; font-size: 14px; }
+  .hint { color: var(--sub); font-size: 13px; text-align: center; margin-top: 10px; }
+
+  /* 推荐轮 */
+  .roundbar { display: flex; justify-content: space-between; align-items: center; margin: 18px 0 14px; }
+  .roundbar .tag { font-size: 13px; color: var(--sub); }
+  .roundbar .tag b { color: var(--accent); }
+  .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 16px; overflow: hidden;
+    transition: transform .2s, border-color .2s, opacity .2s;
+  }
+  .card.liked { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .card.skipped { opacity: .35; }
+  .cover { position: relative; aspect-ratio: 1; background: #000; }
+  .cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .playbtn {
+    position: absolute; inset: 0; margin: auto; width: 52px; height: 52px; border-radius: 50%;
+    background: rgba(0,0,0,.55); border: 2px solid #fff; color: #fff; font-size: 18px; cursor: pointer;
+    display: flex; align-items: center; justify-content: center; backdrop-filter: blur(2px);
+  }
+  .prog { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--accent); width: 0; }
+  .cbody { padding: 10px 12px 12px; }
+  .cbody b { display: block; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cbody .artist { color: var(--sub); font-size: 12px; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .reason { display: inline-block; font-size: 11px; color: var(--accent2); background: #7c5cff1a; border-radius: 6px; padding: 2px 7px; margin-top: 8px; }
+  .fb { display: flex; gap: 6px; margin-top: 10px; }
+  .fb button {
+    flex: 1; border: 1px solid var(--line); background: var(--card2); border-radius: 9px;
+    padding: 7px 0; font-size: 12px; cursor: pointer; color: var(--sub); white-space: nowrap;
+  }
+  .fb button.sel.like { background: #ff4d6d33; border-color: var(--accent); color: var(--txt); }
+  .fb button.sel.meh { background: #7c5cff22; border-color: var(--accent2); color: var(--txt); }
+  .fb button.sel.skip { background: #ffffff10; }
+  .legend { display: flex; gap: 14px; font-size: 12px; color: var(--sub); margin-bottom: 12px; flex-wrap: wrap; }
+  .legend b { color: var(--txt); font-weight: 500; }
+
+  /* 底栏 */
+  .dock {
+    position: fixed; left: 0; right: 0; bottom: 0; padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+    background: linear-gradient(transparent, #0d0d12f2 30%); display: flex; gap: 10px; justify-content: center;
+  }
+  .dock .btn { min-width: 150px; }
+
+  /* 结果页 */
+  .result-hero { text-align: center; margin: 26px 0 18px; }
+  .result-hero .big { font-size: 40px; }
+  .result-hero h2 { font-size: 20px; margin-top: 8px; }
+  .result-hero p { color: var(--sub); font-size: 13px; margin-top: 6px; }
+  .rlist { display: flex; flex-direction: column; gap: 10px; }
+  .profile {
+    background: var(--card); border: 1px solid var(--accent2); border-radius: 14px;
+    padding: 14px 16px; margin-bottom: 18px; font-size: 14px; line-height: 1.8;
+  }
+  .profile .ptitle { font-size: 13px; color: var(--accent2); font-weight: 600; margin-bottom: 4px; }
+  .ptag {
+    display: inline-block; font-size: 12px; font-weight: 600; color: var(--accent);
+    background: #ff4d6d1a; border: 1px solid #ff4d6d44; border-radius: 999px;
+    padding: 3px 11px; margin: 3px 5px 3px 0;
+  }
+  .sectitle { font-size: 14px; color: var(--sub); margin: 22px 0 10px; }
+  .sectitle b { color: var(--txt); }
+  .best-badge {
+    display: inline-block; font-size: 11px; color: #ffd166; background: #ffd1661f;
+    border: 1px solid #ffd16655; border-radius: 6px; padding: 2px 8px; margin-left: 8px;
+    vertical-align: middle;
+  }
+  .empty { text-align: center; color: var(--sub); padding: 60px 0; font-size: 14px; }
+  .spin { text-align: center; color: var(--sub); padding: 40px; font-size: 14px; }
+  .toast {
+    position: fixed; top: 18px; left: 50%; transform: translateX(-50%); background: var(--card2);
+    border: 1px solid var(--line); border-radius: 10px; padding: 10px 18px; font-size: 13px;
+    opacity: 0; transition: opacity .25s; pointer-events: none; z-index: 9;
+  }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<div class="toast" id="toast"></div>
+<div class="wrap">
+  <header>
+    <h1><em>寻声</em> SoundFinder</h1>
+    <p>告诉我你喜欢的歌，一轮轮试听筛选，收敛出最对味的几首</p>
+  </header>
+
+  <!-- 第 0 步：种子 -->
+  <section class="screen on" id="scr-seed">
+    <div class="searchbox">
+      <input id="q" placeholder="输入歌名 / 艺人，如：周杰伦 晴天" enterkeyhint="search">
+      <button class="btn" id="btn-search">搜索</button>
+    </div>
+    <div class="chips" id="chips"></div>
+    <div class="hits" id="hits"></div>
+    <div class="dock">
+      <button class="btn" id="btn-start" disabled>开始推荐</button>
+    </div>
+  </section>
+
+  <!-- 推荐轮 -->
+  <section class="screen" id="scr-round">
+    <div class="roundbar">
+      <span class="tag">第 <b id="round-no">1</b> 轮 · 试听每张卡片后给出反馈</span>
+      <button class="btn ghost" id="btn-finish" style="padding:8px 14px;font-size:13px">直接看结果</button>
+    </div>
+    <div class="legend">
+      <span><b>❤️ 喜欢</b> 加入口味种子，影响下轮推荐</span>
+      <span><b>😐 无感</b> 不再重复推</span>
+      <span><b>⏭ 跳过</b> 不喜欢，降权类似曲目</span>
+    </div>
+    <div class="cards" id="cards"></div>
+    <div class="dock">
+      <button class="btn" id="btn-next" disabled>下一轮</button>
+    </div>
+  </section>
+
+  <!-- 结果 -->
+  <section class="screen" id="scr-result">
+    <div class="result-hero">
+      <div class="big">🎧</div>
+      <h2>为你收敛出 <span id="liked-count">0</span> 首歌</h2>
+      <p id="result-sub"></p>
+    </div>
+    <div id="profile-box"></div>
+    <div class="sectitle" id="final-title" style="display:none">🏆 <b>最终推荐</b> · 根据你 ❤️ 的歌生成</div>
+    <div class="rlist" id="final-list"></div>
+    <div class="sectitle" id="liked-title" style="display:none">❤️ <b>你全程喜欢的歌</b></div>
+    <div class="rlist" id="result-list"></div>
+    <div class="dock">
+      <button class="btn ghost" id="btn-copy">复制歌单</button>
+      <button class="btn" id="btn-again">再来一轮</button>
+    </div>
+  </section>
+</div>
+
+<audio id="player" preload="none"></audio>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const player = $('player');
+let playingId = null, progressTimer = null;
+
+const state = {
+  seeds: [],            // 用户选的种子 [{id,name,artist,artistId,genre,artwork,preview}]
+  liked: [],            // 全程 ❤️
+  seen: new Set(),      // 已出现过的 "name|artist"
+  round: 0,
+  roundLiked: 0,
+  engine: 'fallback',
+};
+
+const key = (t) => `${t.name.toLowerCase().trim()}|${t.artist.toLowerCase().trim()}`;
+
+function toast(msg) {
+  const t = $('toast'); t.textContent = msg; t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 1800);
+}
+
+function show(name) {
+  document.querySelectorAll('.screen').forEach((s) => s.classList.remove('on'));
+  $('scr-' + name).classList.add('on');
+  window.scrollTo(0, 0);
+}
+
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || '请求失败');
+  return j;
+}
+
+/* ---------- 播放 ---------- */
+function togglePlay(id, url, btn) {
+  if (playingId === id && !player.paused) { player.pause(); return; }
+  stopProgress();
+  document.querySelectorAll('.playbtn').forEach((b) => (b.textContent = '▶'));
+  document.querySelectorAll('.prog').forEach((p) => (p.style.width = '0'));
+  if (playingId !== id) { player.src = url; playingId = id; }
+  player.play().then(() => {
+    btn.textContent = '⏸';
+    const bar = btn.parentElement.querySelector('.prog');
+    progressTimer = setInterval(() => {
+      if (player.duration) bar.style.width = (player.currentTime / player.duration * 100) + '%';
+    }, 200);
+  }).catch(() => toast('试听加载失败'));
+}
+player.addEventListener('pause', () => {
+  stopProgress();
+  document.querySelectorAll('.playbtn').forEach((b) => (b.textContent = '▶'));
+});
+player.addEventListener('ended', () => { playingId = null; });
+function stopProgress() { if (progressTimer) { clearInterval(progressTimer); progressTimer = null; } }
+
+/* ---------- 第 0 步：搜索种子 ---------- */
+async function doSearch() {
+  const q = $('q').value.trim();
+  if (!q) return;
+  $('hits').innerHTML = '<div class="spin">搜索中…</div>';
+  try {
+    const { results } = await api('/api/search?q=' + encodeURIComponent(q));
+    $('hits').innerHTML = results.length ? '' : '<div class="empty">没找到可试听的曲目，换个关键词试试</div>';
+    for (const t of results) {
+      const div = document.createElement('div');
+      div.className = 'hit';
+      div.innerHTML = `<img src="${t.artwork}" alt="">
+        <div class="meta"><b>${esc(t.name)}</b><span>${esc(t.artist)} · ${esc(t.album)}</span></div>
+        <span style="color:var(--accent2);font-size:20px">＋</span>`;
+      div.onclick = () => addSeed(t);
+      $('hits').appendChild(div);
+    }
+  } catch (e) { $('hits').innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+}
+
+function addSeed(t) {
+  if (state.seeds.some((s) => s.id === t.id)) return toast('已选过这首');
+  if (state.seeds.length >= 3) return toast('最多选 3 首种子歌');
+  state.seeds.push(t);
+  renderChips();
+}
+function removeSeed(id) {
+  state.seeds = state.seeds.filter((s) => s.id !== id);
+  renderChips();
+}
+function renderChips() {
+  $('chips').innerHTML = '';
+  for (const s of state.seeds) {
+    const c = document.createElement('div');
+    c.className = 'chip';
+    c.innerHTML = `${esc(s.name)} · ${esc(s.artist)} <button>✕</button>`;
+    c.querySelector('button').onclick = () => removeSeed(s.id);
+    $('chips').appendChild(c);
+  }
+  $('btn-start').disabled = !state.seeds.length;
+  $('btn-start').textContent = state.seeds.length ? `以 ${state.seeds.length} 首歌开始推荐` : '开始推荐';
+}
+
+/* ---------- 推荐轮 ---------- */
+async function nextRound() {
+  state.round++;
+  state.roundLiked = 0;
+  $('round-no').textContent = state.round;
+  $('btn-next').disabled = true;
+  $('btn-next').textContent = '下一轮';
+  show('round');
+  $('cards').innerHTML = '<div class="spin" style="grid-column:1/-1">正在根据你的口味生成候选…</div>';
+
+  // 种子 = 最初锚点（最多 2 个）+ 最近喜欢（最多 3 个），保留各口味分支，避免单一新歌主导
+  const seedPool = [];
+  const pushSeed = (t) => { if (t && !seedPool.some((s) => key(s) === key(t))) seedPool.push(t); };
+  state.seeds.slice(0, 2).forEach(pushSeed);
+  state.liked.slice(-3).forEach(pushSeed);
+  const seeds = seedPool.slice(0, 6);
+  try {
+    const { engine, results } = await api('/api/recommend', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ seeds, exclude: [...state.seen] }),
+    });
+    state.engine = engine;
+    if (!results.length) {
+      $('cards').innerHTML = '<div class="empty" style="grid-column:1/-1">没有更多候选了，去看看结果吧</div>';
+      return;
+    }
+    renderCards(results);
+  } catch (e) {
+    $('cards').innerHTML = `<div class="empty" style="grid-column:1/-1">${esc(e.message)}</div>`;
+  }
+}
+
+function renderCards(list) {
+  $('cards').innerHTML = '';
+  for (const t of list) {
+    state.seen.add(key(t));
+    const card = document.createElement('div');
+    card.className = 'card';
+    card.innerHTML = `
+      <div class="cover">
+        <img src="${t.artwork}" alt="" loading="lazy">
+        <button class="playbtn">▶</button>
+        <div class="prog"></div>
+      </div>
+      <div class="cbody">
+        <b>${esc(t.name)}</b>
+        <div class="artist">${esc(t.artist)}${t.album ? ' · ' + esc(t.album) : ''}</div>
+        ${t.reason ? `<span class="reason">${esc(t.reason)}</span>` : ''}
+        <div class="fb">
+          <button class="like" title="加入口味种子，影响下轮推荐">❤️ 喜欢</button>
+          <button class="meh" title="无感，不再重复推荐">😐 无感</button>
+          <button class="skip" title="不喜欢，降权类似曲目">⏭ 跳过</button>
+        </div>
+      </div>`;
+    card.querySelector('.playbtn').onclick = (e) => togglePlay(key(t), t.preview, e.currentTarget);
+    const [bLike, bMeh, bSkip] = card.querySelectorAll('.fb button');
+    bLike.onclick = () => {
+      if (bLike.classList.contains('sel')) { // 取消喜欢
+        bLike.classList.remove('sel'); card.classList.remove('liked');
+        state.liked = state.liked.filter((x) => key(x) !== key(t));
+        state.roundLiked--;
+      } else {
+        bLike.classList.add('sel'); bSkip.classList.remove('sel'); bMeh.classList.remove('sel');
+        card.classList.add('liked'); card.classList.remove('skipped');
+        state.liked.push(t); state.roundLiked++;
+      }
+      updateNext();
+    };
+    bSkip.onclick = () => {
+      bSkip.classList.add('sel'); bLike.classList.remove('sel'); bMeh.classList.remove('sel');
+      card.classList.add('skipped'); card.classList.remove('liked');
+      if (state.liked.some((x) => key(x) === key(t))) {
+        state.liked = state.liked.filter((x) => key(x) !== key(t));
+        state.roundLiked--;
+      }
+      player.pause();
+      updateNext();
+    };
+    bMeh.onclick = () => {
+      bMeh.classList.toggle('sel');
+      if (bMeh.classList.contains('sel')) { bSkip.classList.remove('sel'); card.classList.remove('skipped'); }
+    };
+    $('cards').appendChild(card);
+  }
+  // 自动播第一首
+  const first = $('cards').querySelector('.playbtn');
+  if (first && list[0]) togglePlay(key(list[0]), list[0].preview, first);
+}
+
+function updateNext() {
+  $('btn-next').disabled = state.roundLiked < 1;
+  $('btn-next').textContent = state.round >= 3
+    ? '完成 3 轮，查看结果'
+    : `下一轮（已喜欢 ${state.roundLiked} 首）`;
+}
+
+/* ---------- 结果页 ---------- */
+function trackRow(t, badge) {
+  const div = document.createElement('div');
+  div.className = 'hit';
+  div.innerHTML = `<img src="${t.artwork}" alt="">
+    <div class="meta"><b>${esc(t.name)}${badge || ''}</b><span>${esc(t.artist)} · ${esc(t.album || '')}${t.reason ? ' —— ' + esc(t.reason) : ''}</span></div>
+    <button class="playbtn" style="position:static;width:38px;height:38px;font-size:14px;border-width:1px">▶</button>`;
+  div.querySelector('.playbtn').onclick = (e) => { e.stopPropagation(); togglePlay('r' + key(t), t.preview, e.currentTarget); };
+  return div;
+}
+
+function buildProfile(liked) {
+  // 本地兜底：仅用 iTunes 粗流派统计
+  const genres = {}, artists = {};
+  for (const t of liked) {
+    if (t.genre) genres[t.genre] = (genres[t.genre] || 0) + 1;
+    artists[t.artist] = (artists[t.artist] || 0) + 1;
+  }
+  const topGenres = Object.entries(genres).sort((a, b) => b[1] - a[1]).slice(0, 3);
+  const topArtists = Object.entries(artists).sort((a, b) => b[1] - a[1]).slice(0, 3);
+  const g = topGenres.map(([k, v]) => `${k}（${v} 首）`).join('、');
+  const a = topArtists.map(([k]) => k).join('、');
+  let html = '';
+  if (g) html += `<div>🎼 你偏爱的风格：<b>${esc(g)}</b></div>`;
+  if (a) html += `<div>🎤 对味的艺人：<b>${esc(a)}</b></div>`;
+  return html;
+}
+
+async function fillProfile(liked) {
+  const box = $('profile-box');
+  if (!liked.length) { box.innerHTML = ''; return; }
+  const artists = {};
+  for (const t of liked) artists[t.artist] = (artists[t.artist] || 0) + 1;
+  const topArtists = Object.entries(artists).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k]) => k);
+  box.innerHTML = `<div class="profile"><div class="ptitle">📊 你的口味画像</div><div class="spin" style="padding:6px 0;text-align:left">分析风格标签中…</div></div>`;
+  try {
+    const { tags } = await api('/api/profile', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ tracks: liked.map((t) => ({ name: t.name, artist: t.artist })) }),
+    });
+    if (!tags.length) throw new Error('no tags');
+    box.innerHTML = `<div class="profile">
+      <div class="ptitle">📊 你的口味画像</div>
+      <div>🎼 你偏爱的风格：${tags.map((t) => `<span class="ptag">${esc(t.label)}</span>`).join('')}</div>
+      ${topArtists.length ? `<div style="margin-top:6px">🎤 对味的艺人：<b>${esc(topArtists.join('、'))}</b></div>` : ''}
+    </div>`;
+  } catch {
+    box.innerHTML = `<div class="profile"><div class="ptitle">📊 你的口味画像</div>${buildProfile(liked)}</div>`;
+  }
+}
+
+async function showResult() {
+  player.pause();
+  const liked = state.liked;
+  show('result');
+  $('liked-count').textContent = liked.length;
+  $('result-sub').textContent = liked.length
+    ? `经过 ${state.round} 轮筛选，从 ${state.seen.size} 首候选中收敛出这些`
+    : '这轮还没有喜欢的歌，换个种子再试试？';
+
+  // 口味画像（异步拉取 Last.fm 细粒度标签）
+  fillProfile(liked);
+
+  // 你全程喜欢的歌
+  const list = $('result-list');
+  list.innerHTML = '';
+  $('liked-title').style.display = liked.length ? '' : 'none';
+  for (const t of liked) list.appendChild(trackRow(t));
+
+  // 最终推荐：以 ❤️ 的歌为种子，实时生成 1~3 首新推荐
+  const finalList = $('final-list');
+  finalList.innerHTML = '';
+  if (!liked.length) { $('final-title').style.display = 'none'; return; }
+  $('final-title').style.display = '';
+  finalList.innerHTML = '<div class="spin">正在根据你的口味生成最终推荐…</div>';
+  try {
+    const { results } = await api('/api/recommend', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ seeds: liked.slice(-4), exclude: [...state.seen], limit: 3 }),
+    });
+    finalList.innerHTML = '';
+    if (!results.length) {
+      finalList.innerHTML = '<div class="empty" style="padding:20px">没有更多新候选了，你喜欢的这些就是最终答案</div>';
+      return;
+    }
+    results.forEach((t, i) => {
+      state.seen.add(key(t));
+      finalList.appendChild(trackRow(t, i === 0 ? '<span class="best-badge">🏆 最符合</span>' : ''));
+    });
+  } catch (e) {
+    finalList.innerHTML = `<div class="empty" style="padding:20px">最终推荐生成失败：${esc(e.message)}</div>`;
+  }
+}
+
+/* ---------- 事件 ---------- */
+$('btn-search').onclick = doSearch;
+$('q').addEventListener('keydown', (e) => { if (e.key === 'Enter') doSearch(); });
+$('btn-start').onclick = () => { state.round = 0; nextRound(); };
+$('btn-next').onclick = () => { player.pause(); state.round >= 3 ? showResult() : nextRound(); };
+$('btn-finish').onclick = showResult;
+$('btn-again').onclick = () => {
+  state.seeds = []; state.liked = []; state.seen = new Set(); state.round = 0;
+  renderChips(); $('hits').innerHTML = ''; $('q').value = '';
+  show('seed');
+};
+$('btn-copy').onclick = () => {
+  const text = state.liked.map((t, i) => `${i + 1}. ${t.name} - ${t.artist}`).join('\n');
+  navigator.clipboard?.writeText(text).then(() => toast('已复制到剪贴板'), () => toast('复制失败'));
+};
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+</script>
+</body>
+</html>

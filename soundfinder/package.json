@@ -1,0 +1,13 @@
+{
+  "name": "soundfinder",
+  "version": "0.2.0",
+  "private": true,
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test test/*.test.js",
+    "check": "node --check server.js && node --check lib/recommendation.js && node --check lib/runtime.js && node --check public/ui-state.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
