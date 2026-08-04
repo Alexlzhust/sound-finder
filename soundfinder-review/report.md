@@ -5,6 +5,8 @@
 | 日期 | 2026-08-04 |
 | 测试地址 | http://localhost:8432 |
 | 浏览器会话 | soundfinder-review |
+| Last.fm 实测地址 | http://127.0.0.1:8433 |
+| Last.fm 浏览器会话 | soundfinder-lastfm |
 | 范围 | 核心搜索、推荐反馈、结果页、桌面/移动端 |
 
 ## 汇总
@@ -142,6 +144,10 @@ POST 请求体会无限累积到字符串后再解析；接口没有速率限制
 - `npm test`：14 项自动化测试通过，0 失败。
 - `npm run check` 与前端内联脚本语法检查通过。
 - 无 Last.fm Key 的 iTunes 降级模式完成“搜索 -> 选种子 -> 推荐 -> 反馈 -> 第二轮 -> 结果 -> 试听”主流程。
+- 使用真实 Last.fm API Key 联调后，`/api/health` 返回 `engine: "lastfm"`；`track.getSimilar`、`artist.getSimilar`、iTunes 曲目解析和 `/api/profile` 标签画像均返回有效数据。
+- 使用无效 Last.fm Key 触发真实 HTTP 403 后，推荐接口自动降级到 iTunes，并正常返回 4 首候选。
+- Last.fm 页面流程完成“搜索 -> 选种子 -> 推荐 -> 喜欢 -> 结果 -> 口味画像 -> 最终推荐”，浏览器错误与控制台消息均为空。
+- 浏览器只请求本站 API、iTunes 图片和试听资源；Last.fm API Key 未出现在浏览器请求、项目文件或 Git 记录中。
 - 390px 手机视口无横向溢出，6 张卡片均为 358px，每张卡最多一个反馈选中态。
 - 桌面端与移动端浏览器错误日志为空。
 
