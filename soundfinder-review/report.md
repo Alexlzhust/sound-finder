@@ -4,7 +4,7 @@
 |---|---|
 | 日期 | 2026-08-05 |
 | 正式地址 | https://soundfinder.vercel.app |
-| Vercel 部署 ID | dpl_4yVuMXNMw3xi6wuCsbxen41bA99E |
+| Vercel 部署 ID | dpl_9pjDrACfoAqBJQ8musXPT4wbQnZF |
 | 测试地址 | http://localhost:8432 |
 | 浏览器会话 | soundfinder-review |
 | Last.fm 实测地址 | http://127.0.0.1:8433 |
@@ -169,7 +169,7 @@ POST 请求体会无限累积到字符串后再解析；接口没有速率限制
 - `config.local.json` 已被 Git 忽略；Git 追踪文件与浏览器请求记录中均未出现 Last.fm API Key。
 - 浏览器自动请求的 `/favicon.ico` 返回 404；不影响核心功能，作为低风险发布备注保留。
 - 发布包 `dist/soundfinder-0.2.0-lastfm.zip` 包含本地运行文件和 Vercel 部署适配器，不包含 API Key；从独立解压目录注入 `LASTFM_API_KEY` 启动后，健康检查为 Last.fm，搜索返回 12 条。
-- 发布包 SHA-256：`59b0ad6415f86f311637f93a8661f37347afc002a356f88bffa32c27b0fc3334`。
+- 发布包 SHA-256：`ddd89eeaea5705ae670a0a3ae8b352595b35a600db9c82b97ec4112804891659`。
 
 ## Vercel 正式上线复验
 
@@ -181,6 +181,17 @@ POST 请求体会无限累积到字符串后再解析；接口没有速率限制
 - 390px 手机端完成相同流程，首屏与推荐列表无横向溢出、文字裁切或控件重叠。
 - Git 追踪文件和发布包均未包含 Last.fm API Key；Key 仅保存在本地忽略文件和 Vercel Sensitive 环境变量中。
 - 自动请求的 `/favicon.ico` 仍返回 404，不影响核心功能。
+
+## 偏爱风格上限复验
+
+- `/api/profile` 保留现有累计得分排序、噪音过滤和展示名去重规则，最多返回 4 个风格标签。
+- 最终页在渲染边界再次截取前 4 个标签，避免未来接口变更导致标签数量重新失控。
+- `npm test`：26 项自动化测试通过，0 失败；`npm run check` 通过。
+- 正式部署 `dpl_9pjDrACfoAqBJQ8musXPT4wbQnZF` 状态为 `READY`，并已绑定 <https://soundfinder.vercel.app>。
+- 真实 Last.fm 画像请求返回 4 个最高分标签；线上健康检查返回 `engine: "lastfm"`。
+- 桌面端完成“搜索 -> 选择种子 -> 推荐 -> 喜欢 -> 结果”，最终页 `.ptag` 数量为 4，浏览器控制台无错误。
+- 390px 手机端完成相同流程，最终页 `.ptag` 数量为 4，页面 `scrollWidth` 为 390px，无横向溢出或标签重叠，浏览器控制台无错误。
+- 发布包完整性检查无错误，且未包含 Last.fm API Key；SHA-256 已更新为上述校验值。
 
 ## 后续建议
 
