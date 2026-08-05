@@ -27,3 +27,16 @@ test('Vercel upload excludes the local credential file', () => {
   assert.match(ignored, /^config\.local\.json$/m);
   assert.match(ignored, /^\.env\*$/m);
 });
+
+test('search results expose keyboard and selected-state semantics', () => {
+  const html = fs.readFileSync(path.join(projectRoot, 'public/index.html'), 'utf8');
+  assert.match(html, /document\.createElement\('button'\)/);
+  assert.match(html, /aria-pressed/);
+  assert.match(html, /class="status"/);
+});
+
+test('the public page declares an available favicon', () => {
+  const html = fs.readFileSync(path.join(projectRoot, 'public/index.html'), 'utf8');
+  assert.match(html, /<link rel="icon" href="\/favicon\.svg"/);
+  assert.equal(fs.existsSync(path.join(projectRoot, 'public/favicon.svg')), true);
+});
