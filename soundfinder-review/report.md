@@ -2,7 +2,9 @@
 
 | 项目 | 内容 |
 |---|---|
-| 日期 | 2026-08-04 |
+| 日期 | 2026-08-05 |
+| 正式地址 | https://soundfinder.vercel.app |
+| Vercel 部署 ID | dpl_4yVuMXNMw3xi6wuCsbxen41bA99E |
 | 测试地址 | http://localhost:8432 |
 | 浏览器会话 | soundfinder-review |
 | Last.fm 实测地址 | http://127.0.0.1:8433 |
@@ -166,8 +168,19 @@ POST 请求体会无限累积到字符串后再解析；接口没有速率限制
   ![手机端最终结果](screenshots/release-lastfm-mobile-result.png)
 - `config.local.json` 已被 Git 忽略；Git 追踪文件与浏览器请求记录中均未出现 Last.fm API Key。
 - 浏览器自动请求的 `/favicon.ico` 返回 404；不影响核心功能，作为低风险发布备注保留。
-- 发布包 `dist/soundfinder-0.2.0-lastfm.zip` 只含运行文件和本地配置；从独立解压目录、无环境变量启动后，健康检查为 Last.fm，搜索返回 12 条、推荐返回 4 条，根页面与 `ui-state.js` 均返回 200。
-- 发布包 SHA-256：`01ce66e158d980e235174e830c5b7f2f36365d02013b2456ee58d847d7d93a95`。
+- 发布包 `dist/soundfinder-0.2.0-lastfm.zip` 包含本地运行文件和 Vercel 部署适配器，不包含 API Key；从独立解压目录注入 `LASTFM_API_KEY` 启动后，健康检查为 Last.fm，搜索返回 12 条。
+- 发布包 SHA-256：`59b0ad6415f86f311637f93a8661f37347afc002a356f88bffa32c27b0fc3334`。
+
+## Vercel 正式上线复验
+
+- 正式地址：<https://soundfinder.vercel.app>；部署状态为 `READY`，并已绑定生产别名。
+- 修复 Vercel 自动识别根 `server.js` 后的导出契约问题；新增回归测试证明默认导出可直接作为请求处理函数，同时保留本地 `createHandler` 和 `createServer` 接口。
+- `npm test`：24 项自动化测试通过，0 失败；`npm run check` 通过。
+- 线上 `/`、`/ui-state.js`、`/api/health`、`/api/search`、`/api/recommend` 和 `/api/profile` 均成功响应；健康检查返回 `engine: "lastfm"`，推荐接口返回 Last.fm 引擎结果。
+- 桌面端完成“搜索 -> 选择种子 -> 推荐 -> 试听”流程；浏览器控制台无错误，推荐请求返回 200，试听资源返回 206。
+- 390px 手机端完成相同流程，首屏与推荐列表无横向溢出、文字裁切或控件重叠。
+- Git 追踪文件和发布包均未包含 Last.fm API Key；Key 仅保存在本地忽略文件和 Vercel Sensitive 环境变量中。
+- 自动请求的 `/favicon.ico` 仍返回 404，不影响核心功能。
 
 ## 后续建议
 
