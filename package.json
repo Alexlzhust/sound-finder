@@ -1,7 +1,13 @@
 {
   "name": "soundfinder",
   "version": "0.2.0",
+  "description": "A progressive music discovery experience powered by Last.fm and iTunes previews.",
   "private": true,
+  "homepage": "https://soundfinder.vercel.app",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Alexlzhust/sound-finder.git"
+  },
   "scripts": {
     "start": "node server.js",
     "test": "node --test test/*.test.js",

@@ -1,4 +1,7 @@
 .worktrees/
-soundfinder/config.local.json
-soundfinder/.vercel/
+.vercel/
+.env*
+config.local.json
 dist/
+
+!.env.example
