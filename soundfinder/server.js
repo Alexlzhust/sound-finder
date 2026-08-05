@@ -505,4 +505,8 @@ if (require.main === module) {
   });
 }
 
-module.exports = { createHandler, createServer };
+const handler = createHandler();
+handler.createHandler = createHandler;
+handler.createServer = createServer;
+
+module.exports = handler;

@@ -5,6 +5,13 @@ const path = require('node:path');
 
 const projectRoot = path.join(__dirname, '..');
 
+test('Vercel root entry exports a request handler', () => {
+  const handler = require('../server');
+  assert.equal(typeof handler, 'function');
+  assert.equal(typeof handler.createHandler, 'function');
+  assert.equal(typeof handler.createServer, 'function');
+});
+
 test('Vercel catch-all API exports the shared request handler', () => {
   const handler = require('../api/[...path].js');
   assert.equal(typeof handler, 'function');
