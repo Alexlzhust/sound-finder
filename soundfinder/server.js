@@ -34,6 +34,7 @@ const ENV_LASTFM_KEY = loadLastfmKey({
 const ENV_COUNTRY = process.env.ITUNES_COUNTRY || 'CN';
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const BODY_LIMIT = 64 * 1024;
+const PROFILE_TAG_LIMIT = 4;
 
 function createRuntime(options = {}) {
   const rateLimits = options.rateLimits || {};
@@ -455,7 +456,7 @@ async function handleRequest(runtime, req, res) {
         if (usedLabels.has(label)) continue;   // 按展示名去重（k-pop / kpop 只留一个）
         usedLabels.add(label);
         tags.push({ tag, label, score });
-        if (tags.length >= 8) break;
+        if (tags.length >= PROFILE_TAG_LIMIT) break;
       }
       return sendJSON(res, 200, { tags });
     }

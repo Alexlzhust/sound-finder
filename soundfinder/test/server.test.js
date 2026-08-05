@@ -72,3 +72,31 @@ test('serverless handler serves the health API without a listen side effect', as
     await new Promise((resolve) => server.close(resolve));
   }
 });
+
+test('profile API returns at most four highest-scoring tags', async () => {
+  const fetchImpl = async () => new Response(JSON.stringify({
+    toptags: {
+      tag: [
+        { name: 'pop' },
+        { name: 'rock' },
+        { name: 'jazz' },
+        { name: 'folk' },
+        { name: 'blues' },
+      ],
+    },
+  }), {
+    status: 200,
+    headers: { 'content-type': 'application/json' },
+  });
+
+  await withServer({ lastfmKey: 'configured', fetchImpl }, async (base) => {
+    const response = await fetch(`${base}/api/profile`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ tracks: [{ name: 'Seed', artist: 'Artist' }] }),
+    });
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.deepEqual(body.tags.map((tag) => tag.label), ['流行', '摇滚', '爵士', '民谣']);
+  });
+});
