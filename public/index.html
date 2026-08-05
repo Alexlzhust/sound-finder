@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>寻声 · 渐进式音乐推荐</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <style>
   :root {
     --bg: #0d0d12; --card: #17171f; --card2: #1e1e29; --line: #2a2a38;
@@ -43,12 +44,17 @@
   .hit {
     display: flex; align-items: center; gap: 12px; background: var(--card);
     border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px 8px 8px; cursor: pointer;
+    width: 100%; color: inherit; font: inherit; text-align: left;
   }
   .hit:hover { border-color: var(--accent2); }
+  .hit:focus-visible { outline: 2px solid var(--accent2); outline-offset: 2px; }
+  .hit.selected { border-color: var(--good); background: #2dd4a711; }
   .hit img { width: 48px; height: 48px; border-radius: 8px; object-fit: cover; background: #000; }
   .hit .meta { flex: 1; min-width: 0; }
   .hit .meta b { display: block; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .hit .meta span { color: var(--sub); font-size: 12px; }
+  .hit .status { color: var(--accent2); font-size: 20px; white-space: nowrap; }
+  .hit.selected .status { color: var(--good); font-size: 12px; font-weight: 600; }
   .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
   .chip {
     display: flex; align-items: center; gap: 6px; background: var(--card2); border: 1px solid var(--accent2);
@@ -196,6 +202,7 @@ const $ = (id) => document.getElementById(id);
 const player = $('player');
 let playingId = null, progressTimer = null;
 let searchController = null;
+let searchResults = [];
 
 const state = {
   seeds: [],            // 用户选的种子 [{id,name,artist,artistId,genre,artwork,preview}]
@@ -291,22 +298,34 @@ async function doSearch() {
       10000
     );
     if (searchController !== controller) return;
-    $('hits').innerHTML = results.length ? '' : '<div class="empty">没找到可试听的曲目，换个关键词试试</div>';
-    for (const t of results) {
-      const div = document.createElement('div');
-      div.className = 'hit';
-      div.innerHTML = `<img src="${t.artwork}" alt="">
-        <div class="meta"><b>${esc(t.name)}</b><span>${esc(t.artist)} · ${esc(t.album)}</span></div>
-        <span style="color:var(--accent2);font-size:20px">＋</span>`;
-      div.onclick = () => addSeed(t);
-      $('hits').appendChild(div);
-    }
+    searchResults = results;
+    renderSearchResults();
   } catch (e) {
     if (!e.cancelled && searchController === controller) {
+      searchResults = [];
       $('hits').innerHTML = `<div class="empty">${esc(e.message)}</div>`;
     }
   } finally {
     if (searchController === controller) searchController = null;
+  }
+}
+
+function renderSearchResults() {
+  $('hits').innerHTML = searchResults.length
+    ? ''
+    : '<div class="empty">没找到可试听的曲目，换个关键词试试</div>';
+  for (const t of searchResults) {
+    const selected = state.seeds.some((s) => s.id === t.id);
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = `hit${selected ? ' selected' : ''}`;
+    button.setAttribute('aria-pressed', String(selected));
+    button.setAttribute('aria-label', `${selected ? '取消选择' : '选择'} ${t.name}，${t.artist}`);
+    button.innerHTML = `<img src="${t.artwork}" alt="">
+      <span class="meta"><b>${esc(t.name)}</b><span>${esc(t.artist)} · ${esc(t.album)}</span></span>
+      <span class="status" aria-hidden="true">${selected ? '已选' : '＋'}</span>`;
+    button.onclick = () => selected ? removeSeed(t.id) : addSeed(t);
+    $('hits').appendChild(button);
   }
 }
 
@@ -331,6 +350,7 @@ function renderChips() {
   }
   $('btn-start').disabled = !state.seeds.length;
   $('btn-start').textContent = state.seeds.length ? `以 ${state.seeds.length} 首歌开始推荐` : '开始推荐';
+  if (searchResults.length) renderSearchResults();
 }
 
 /* ---------- 推荐轮 ---------- */
@@ -553,6 +573,7 @@ $('btn-again').onclick = () => {
   player.pause(); resetPlaybackUI(true);
   state.seeds = []; state.liked = []; state.seen = new Set(); state.blocked = new Set();
   state.feedback = new Map(); state.round = 0; state.roundLiked = 0;
+  searchResults = [];
   renderChips(); $('hits').innerHTML = ''; $('q').value = '';
   show('seed');
 };

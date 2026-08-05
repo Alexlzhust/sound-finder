@@ -35,6 +35,7 @@ const ENV_COUNTRY = process.env.ITUNES_COUNTRY || 'CN';
 const PUBLIC_DIR = path.join(__dirname, 'public');
 const BODY_LIMIT = 64 * 1024;
 const PROFILE_TAG_LIMIT = 4;
+const MIN_ROUND_CANDIDATES = 6;
 
 function createRuntime(options = {}) {
   const rateLimits = options.rateLimits || {};
@@ -205,31 +206,55 @@ async function trackTags(runtime, artist, trackName, signal) {
   return runtime.tagCache.set(ck, tags);
 }
 
+function sameArtist(track, seed) {
+  if (track.artistId && seed.artistId && track.artistId === seed.artistId) return true;
+  const trackArtist = norm(track.artist);
+  const seedArtist = norm(seed.artist);
+  return Boolean(trackArtist && seedArtist
+    && (trackArtist === seedArtist || trackArtist.includes(seedArtist) || seedArtist.includes(trackArtist)));
+}
+
+function discoveryTerm(genre) {
+  return /^(国语流行|國語流行|华语流行|華語流行|mandopop)$/i.test(genre || '')
+    ? '华语流行'
+    : genre;
+}
+
+async function genreDiscovery(runtime, seed, signal) {
+  if (!seed.genre) return [];
+  const hits = await itunesSearch(runtime, discoveryTerm(seed.genre), 30, signal);
+  const artistCounts = new Map();
+  const results = [];
+  for (const track of hits) {
+    if (sameArtist(track, seed) || VARIANT_RE.test(track.name) || VARIANT_RE.test(track.album)) continue;
+    if (track.genre && norm(track.genre) !== norm(seed.genre)) continue;
+    const artist = norm(track.artist);
+    const count = artistCounts.get(artist) || 0;
+    if (!artist || count >= 2) continue;
+    artistCounts.set(artist, count + 1);
+    results.push({ ...track, reason: `同属「${seed.genre}」流派`, match: 45 });
+    if (results.length >= 8) break;
+  }
+  return results;
+}
+
 // ---------- 降级推荐（无 Last.fm key 时）----------
-// 策略：同艺人更多作品（主） + 同流派搜索（辅）
+// 策略：跨艺人同流派发现（主） + 同艺人更多作品（辅）
 
 async function fallbackSimilar(runtime, seed, signal) {
   const out = [];
   try {
-    const sameArtist = await itunesSearch(runtime, seed.artist, 25, signal);
+    out.push(...await genreDiscovery(runtime, seed, signal));
+  } catch { /* ignore */ }
+  try {
+    const sameArtistTracks = await itunesSearch(runtime, seed.artist, 25, signal);
     out.push(
-      ...sameArtist
+      ...sameArtistTracks
         .filter((t) => t.artistId === seed.artistId && key(t.name, t.artist) !== key(seed.name, seed.artist))
-        .slice(0, 6)
+        .slice(0, 3)
         .map((t) => ({ ...t, reason: `同是 ${seed.artist} 的作品`, match: 70 }))
     );
   } catch { /* ignore */ }
-  if (out.length < 4 && seed.genre) {
-    try {
-      const sameGenre = await itunesSearch(runtime, seed.genre, 12, signal);
-      out.push(
-        ...sameGenre
-          .filter((t) => t.artistId !== seed.artistId && t.genre === seed.genre)
-          .slice(0, 6)
-          .map((t) => ({ ...t, reason: `同属「${seed.genre}」流派`, match: 45 }))
-      );
-    } catch { /* ignore */ }
-  }
   return out;
 }
 
@@ -305,16 +330,33 @@ async function recommend(runtime, seeds, exclude, blocked, limit = 8, signal) {
   }
   if (signal?.aborted) throw new AppError(504, 'recommendation timed out');
 
-  // 多样性重排保持输入种子顺序；饥饿回填只复活未表态歌曲，明确负反馈是硬排除。
   const seedKeys = seeds.map((s) => key(s.name, s.artist));
-  return selectCandidates({
+  const selectionOptions = {
     pool,
     seedKeys,
     seen,
     blocked: new Set(blocked || []),
     limit,
     minimumFresh: 4,
-  });
+  };
+  let selected = selectCandidates(selectionOptions);
+
+  // Last.fm 有少量结果时也要回填；否则一个成功解析的同艺人候选会阻止整个降级路径。
+  const target = Math.min(limit, MIN_ROUND_CANDIDATES);
+  if (runtime.lastfmKey && selected.length < target) {
+    await Promise.all(
+      seeds.slice(0, 4).map((seed) =>
+        genreDiscovery(runtime, seed, signal)
+          .then((arr) => pool.push(...arr.map((t) => ({ ...t, src: key(seed.name, seed.artist) }))))
+          .catch(() => {})
+      )
+    );
+    if (signal?.aborted) throw new AppError(504, 'recommendation timed out');
+    selected = selectCandidates(selectionOptions);
+  }
+
+  // 多样性重排保持输入种子顺序；饥饿回填只复活未表态歌曲，明确负反馈是硬排除。
+  return selected;
 }
 
 // ---------- HTTP 服务 ----------
