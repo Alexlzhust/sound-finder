@@ -1,6 +1,11 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { nextFeedback, feedbackEffects, setProgress } = require('../public/ui-state');
+const {
+  nextFeedback,
+  feedbackEffects,
+  limitProfileTags,
+  setProgress,
+} = require('../public/ui-state');
 
 test('feedback selection is a single mutually exclusive state', () => {
   assert.equal(nextFeedback(null, 'liked'), 'liked');
@@ -20,4 +25,10 @@ test('progress updates tolerate result rows without a progress element', () => {
   const bar = { style: {} };
   assert.equal(setProgress(bar, 0.5), true);
   assert.equal(bar.style.width, '50%');
+});
+
+test('profile summary keeps at most the first four ranked tags', () => {
+  const tags = ['pop', 'rock', 'jazz', 'folk', 'blues'].map((label) => ({ label }));
+  assert.deepEqual(limitProfileTags(tags).map((tag) => tag.label), ['pop', 'rock', 'jazz', 'folk']);
+  assert.deepEqual(limitProfileTags(tags.slice(0, 2)), tags.slice(0, 2));
 });

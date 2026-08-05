@@ -478,10 +478,11 @@ async function fillProfile(liked) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ tracks: liked.map((t) => ({ name: t.name, artist: t.artist })) }),
     });
-    if (!tags.length) throw new Error('no tags');
+    const profileTags = SoundFinderUI.limitProfileTags(tags);
+    if (!profileTags.length) throw new Error('no tags');
     box.innerHTML = `<div class="profile">
       <div class="ptitle">📊 你的口味画像</div>
-      <div>🎼 你偏爱的风格：${tags.map((t) => `<span class="ptag">${esc(t.label)}</span>`).join('')}</div>
+      <div>🎼 你偏爱的风格：${profileTags.map((t) => `<span class="ptag">${esc(t.label)}</span>`).join('')}</div>
       ${topArtists.length ? `<div style="margin-top:6px">🎤 对味的艺人：<b>${esc(topArtists.join('、'))}</b></div>` : ''}
     </div>`;
   } catch {

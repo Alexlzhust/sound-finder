@@ -24,5 +24,9 @@
     return true;
   }
 
-  return { feedbackEffects, nextFeedback, setProgress };
+  function limitProfileTags(tags) {
+    return Array.isArray(tags) ? tags.slice(0, 4) : [];
+  }
+
+  return { feedbackEffects, limitProfileTags, nextFeedback, setProgress };
 }));
